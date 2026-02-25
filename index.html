@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🌧 Дождь → Слова</title>
+
+<style>
+body {
+  margin: 0;
+  padding: 20px;
+  font-family: system-ui, sans-serif;
+  background: linear-gradient(#020617, #0f172a);
+  color: #e5e7eb;
+}
+
+h1 {
+  font-size: 22px;
+  text-align: center;
+}
+
+button {
+  width: 100%;
+  padding: 14px;
+  margin: 6px 0;
+  font-size: 16px;
+  border: none;
+  border-radius: 10px;
+  background: #2563eb;
+  color: white;
+}
+
+button.secondary {
+  background: #334155;
+}
+
+textarea {
+  width: 100%;
+  height: 120px;
+  margin-top: 10px;
+  background: #020617;
+  color: #e5e7eb;
+  border-radius: 10px;
+  padding: 10px;
+  border: 1px solid #1e293b;
+}
+
+.mode {
+  text-align: center;
+  margin: 10px 0;
+  opacity: 0.8;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🌧 Дождь → Слова</h1>
+
+<div class="mode" id="modeLabel">Режим: Морзе</div>
+
+<button onclick="toggleMode()">🔄 Переключить режим</button>
+<button onclick="startListening()">▶️ Слушать</button>
+<button onclick="stopListening()" class="secondary">⏹ Остановить</button>
+<button onclick="convert()" class="secondary">🔤 Преобразовать</button>
+
+<h3>Сигналы / Морзе</h3>
+<textarea id="morse"></textarea>
+
+<h3>Результат</h3>
+<textarea id="output"></textarea>
+
+<script>
+let audioContext, analyser, dataArray;
+let listening = false;
+let lastSound = 0;
+
+let morse = "";
+let poetry = "";
+
+let mode = "morse"; // morse | poetry
+
+const MORSE_DICT = {
+  ".-":"А","-...":"Б","--.":"Г","-..":"Д",".":"Е","...":"С",
+  "---":"О","-.":"Н","--":"М","..":"И",".-.":"Р","-.-":"К",
+  "-.-.":"Ц","-....":"Ч",".---":"Й","..-.":"Ф","/":" "
+};
+
+const POETRY = {
+  calm: ["тихо", "капли", "сон", "туман", "ночь"],
+  medium: ["город", "окна", "шорох", "улицы", "время"],
+  storm: ["гром", "ветер", "разрыв", "память", "крик"]
+};
+
+function toggleMode() {
+  mode = mode === "morse" ? "poetry" : "morse";
+  document.getElementById("modeLabel").innerText =
+    "Режим: " + (mode === "morse" ? "Морзе" : "Дождь → Поэзия");
+}
+
+async function startListening() {
+  audioContext = new (window.AudioContext || window.webkitAudioContext)();
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const source = audioContext.createMediaStreamSource(stream);
+
+  analyser = audioContext.createAnalyser();
+  analyser.fftSize = 256;
+  dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+  source.connect(analyser);
+  listening = true;
+  listen();
+}
+
+function stopListening() {
+  listening = false;
+}
+
+function listen() {
+  if (!listening) return;
+
+  analyser.getByteFrequencyData(dataArray);
+  const volume = dataArray.reduce((a, b) => a + b) / dataArray.length;
+  const now = Date.now();
+
+  if (mode === "morse") {
+    if (volume > 35) {
+      if (now - lastSound > 700) morse += "/";
+      lastSound = now;
+    } else {
+      const dt = now - lastSound;
+      if (dt > 120 && dt < 250) morse += ".";
+      if (dt >= 250 && dt < 600) morse += "-";
+    }
+    document.getElementById("morse").value = morse;
+  }
+
+  if (mode === "poetry") {
+    if (Math.random() < 0.03) {
+      poetry += pickWord(volume) + " ";
+      document.getElementById("output").value = poetry;
+    }
+  }
+
+  requestAnimationFrame(listen);
+}
+
+function pickWord(volume) {
+  if (volume < 20) return random(POETRY.calm);
+  if (volume < 40) return random(POETRY.medium);
+  return random(POETRY.storm);
+}
+
+function random(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function convert() {
+  if (mode !== "morse") return;
+
+  const letters = morse.split("/");
+  let text = "";
+
+  for (let l of letters) {
+    text += MORSE_DICT[l] || "";
+  }
+
+  document.getElementById("output").value = text;
+}
+</script>
+
+</body>
+</html>
